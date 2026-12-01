@@ -20,6 +20,12 @@
 source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/check_runtime.bsh || true
 if ! declare -F was_executed >/dev/null; then
    printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
+   ## was_executed is unavailable here, so detect sourced-vs-executed directly:
+   ## when sourced (the tb-starter-tests suite), 'exit' would kill the caller's
+   ## shell, so return a failure instead; only a direct run may exit.
+   if [ "${BASH_SOURCE[0]}" != "${0}" ]; then
+      return 1
+   fi
    exit 1
 fi
 
