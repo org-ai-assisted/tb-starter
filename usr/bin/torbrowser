@@ -135,6 +135,9 @@ tb_error_handler() {
    ## it back to C before we run the rest of this.
    export LC_ALL=C
 
+   local bash_command_sanitized
+   bash_command_sanitized="$(printf '%s\n' "${BASH_COMMAND}" | sanitize-string --no-block -- nolimit)"
+
    local MSG="${0} script bug.
 
 No panic. Nothing is broken. Just some rare condition has been hit.
@@ -154,7 +157,7 @@ It may or may not be possible to fix but further information may be required.
 
 Debugging information:
 
-BASH_COMMAND: <code>${BASH_COMMAND}</code>
+BASH_COMMAND: <code>${bash_command_sanitized}</code>
 exit_code: <code>${exit_code}</code>
 
 tb_browser_folder: <code>${tb_browser_folder}</code>
@@ -457,6 +460,7 @@ check_tb_updater_first_boot_done() {
       sleep 1 &
       wait "$!"
       if [ "${wait_counter}" -ge 20 ]; then
+         systemctl_output="$(printf '%s\n' "${systemctl_output}" | sanitize-string --no-block -- nolimit)"
          systemctl_output="$(/usr/libexec/msgcollector/br_add.py "${systemctl_output}")"
          local MSG="<p>Unable to start <code>${tb_title}</code>.<br>
 <br>
@@ -890,17 +894,22 @@ tb_handle_exit_code() {
    [ -n "${OPEN_LINK_CONFIRMATION_COUNTER}" ] || OPEN_LINK_CONFIRMATION_COUNTER="0"
 
    if [ ! "${tb_exit_code}" = "0" ]; then
+      ## The command contains the link that was opened. The message shows it with
+      ## characters such as '&' replaced, so print a copyable one here.
+      printf '%s\n' "${tb_title} was started with: ${tb_start_command_temp}" | stcat >&2
+      local tb_start_command_sanitized
+      tb_start_command_sanitized="$(printf '%s\n' "${tb_start_command_temp}" | sanitize-string --no-block -- nolimit)"
       local MSG="<p>${tb_title} ended with non-zero (error) exit code!<br>
 <br>
 ${tb_title} was started with:<br>
-<br><code>${tb_start_command_temp}</code>
+<br><code>${tb_start_command_sanitized}</code>
 <br>
 <br>${tb_title} exited with code: <code>${tb_exit_code}</code>
 <br>OPEN_LINK_CONFIRMATION_COUNTER: <code>${OPEN_LINK_CONFIRMATION_COUNTER}</code>
 <br>
 <br>To see this for yourself, you could try: <blockquote>Start Menu -> System -> QTerminal
 <br>Then run:
-<br><code>${tb_start_command_temp}</code></blockquote>
+<br><code>${tb_start_command_sanitized}</code></blockquote>
 
 See online documentation:
 <br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors</a></p>"
