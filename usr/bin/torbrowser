@@ -485,7 +485,7 @@ Then run:<br>
 tb_permission_issue() {
    local failed_command
 
-   failed_command="$*"
+   failed_command="$(sanitize-string -- nolimit "$*")"
    local MSG="<p>User home folder permission issue?
 <br>
 <br>Failed to run the following command:
