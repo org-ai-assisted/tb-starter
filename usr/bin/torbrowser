@@ -483,9 +483,12 @@ Then run:<br>
 }
 
 tb_permission_issue() {
-   local failed_command
+   local failed_command tb_user_home_shown
 
-   failed_command="$(sanitize-string -- nolimit "$*")"
+   ## 'tr' first, because sanitize-string removes tags and decodes entities,
+   ## which could remove or add a quote.
+   failed_command="$(printf '%s\n' "$*" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
+   tb_user_home_shown="$(printf '%s\n' "${tb_user_home}" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
    local MSG="<p>User home folder permission issue?
 <br>
 <br>Failed to run the following command:
@@ -498,7 +501,7 @@ tb_permission_issue() {
 <br>
 <br>To fix this, you could try: <blockquote>Start Menu -> System -> QTerminal
 <br>
-<br><code>sudo chown --recursive \"${who_ami}\":\"${who_ami}\" \"${tb_user_home}\"</code></blockquote>
+<br><code>sudo chown --recursive \"${who_ami}\":\"${who_ami}\" \"${tb_user_home_shown}\"</code></blockquote>
 <br>Then try starting ${tb_title} again.
 <br>
 <br>To debug this, you could try to start ${tb_title} Starter (by ${tb_downloader_developers} developers) from command line in:
