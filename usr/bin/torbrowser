@@ -866,6 +866,14 @@ tb_firejail_set_options() {
 }
 
 tb_start_tor_browser() {
+   ## Before LC_ALL changes: with LC_ALL=C the quoting is ASCII only, so nothing
+   ## gets replaced when the command is printed.
+   if [ "${tb_hardening}" = "true" ]; then
+      tb_start_command_temp="${tb_firejail_bin@Q} ${tb_firejailopts[*]@Q} ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
+   else
+      tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
+   fi
+
    ## We can't have LC_ALL=C set in the browser's environment, as it will
    ## likely break localization settings. We want LC_ALL=C in the script for
    ## security reasons, but not in the browser.
@@ -877,11 +885,9 @@ tb_start_tor_browser() {
 
    tb_exit_code="0"
    if [ "${tb_hardening}" = "true" ]; then
-      tb_start_command_temp="${tb_firejail_bin} ${tb_firejailopts[*]@Q} ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
       # shellcheck disable=SC2086
       "${tb_firejail_bin}" "${tb_firejailopts[@]}" ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
    else
-      tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
       # shellcheck disable=SC2086
       ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
    fi
@@ -898,7 +904,9 @@ tb_handle_exit_code() {
       ## characters such as '&' replaced, so print a copyable one here.
       printf '%s\n' "${tb_title} was started with: ${tb_start_command_temp}" | NO_COLOR=1 stcat >&2 || true
       local tb_start_command_sanitized
-      tb_start_command_sanitized="$(printf '%s\n' "${tb_start_command_temp}" | sanitize-string --no-block -- nolimit)"
+      ## sanitize-string removes tags and decodes entities, either of which could
+      ## remove or add a quote. The user is asked to run this command.
+      tb_start_command_sanitized="$(printf '%s\n' "${tb_start_command_temp}" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
       local MSG="<p>${tb_title} ended with non-zero (error) exit code!<br>
 <br>
 ${tb_title} was started with:<br>
