@@ -837,7 +837,7 @@ maybe_use_open_link_confirmation() {
    fi
 
    tb_starter_tool="/usr/libexec/open-link-confirmation/open-link-confirmation"
-   tb_start_command_temp="${tb_starter_tool} $*"
+   tb_start_command_temp="${tb_starter_tool} ${*@Q}"
 
    tb_exit_code="0"
    ${tb_starter_tool} "$@" || { tb_exit_code="$?" ; true; };
@@ -877,11 +877,11 @@ tb_start_tor_browser() {
 
    tb_exit_code="0"
    if [ "${tb_hardening}" = "true" ]; then
-      tb_start_command_temp="${tb_firejail_bin} ${tb_firejailopts[*]} ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} $*"
+      tb_start_command_temp="${tb_firejail_bin} ${tb_firejailopts[*]@Q} ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
       # shellcheck disable=SC2086
       "${tb_firejail_bin}" "${tb_firejailopts[@]}" ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
    else
-      tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} $*"
+      tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
       # shellcheck disable=SC2086
       ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
    fi
@@ -896,7 +896,7 @@ tb_handle_exit_code() {
    if [ ! "${tb_exit_code}" = "0" ]; then
       ## The command contains the link that was opened. The message shows it with
       ## characters such as '&' replaced, so print a copyable one here.
-      printf '%s\n' "${tb_title} was started with: ${tb_start_command_temp}" | stcat >&2
+      printf '%s\n' "${tb_title} was started with: ${tb_start_command_temp}" | NO_COLOR=1 stcat >&2 || true
       local tb_start_command_sanitized
       tb_start_command_sanitized="$(printf '%s\n' "${tb_start_command_temp}" | sanitize-string --no-block -- nolimit)"
       local MSG="<p>${tb_title} ended with non-zero (error) exit code!<br>
