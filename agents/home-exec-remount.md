@@ -14,12 +14,13 @@ namespace the remount lands in.
 security-misc's pam_namespace gives each interactive login its OWN unshared mount
 namespace (it polyinstantiates `/tmp`, `/var/tmp`, `/dev/shm`). Whether a mount
 made in the init namespace AFTER that unshare reaches the session namespace
-depends on the propagation type of the target mount: with a private or slave
-home mount it does NOT propagate in, so the browser never sees it.
+depends on the propagation type of the target mount in the session: a mount that
+is shared with the init namespace, or a slave of its mount, receives it. A private
+one does NOT, so the browser never sees it (`mount_namespaces(7)`).
 
 Empirically confirmed on the tested host (sandbox e2e, default propagation): a
 bind-remount run as root in the init namespace did NOT appear inside a login
-session's namespace. A shared (`MS_SHARED`) home mount could propagate it in, so
+session's namespace. A shared or slave home mount could receive it, so
 B's visibility is config-dependent -- check the `/home` propagation type per
 target before relying on it. That config-dependence is exactly why A is preferred:
 running the remount IN-session makes it visible to the browser unconditionally,
