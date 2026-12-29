@@ -369,21 +369,35 @@ check_noexec_do() {
    return 0
 }
 
+## Accepted limitation: Tor Browser runs from the home folder, so it needs exec
+## there. The only supported way is remount-secure level 2, which allows exec in
+## /home for all accounts and in /root. No exception for only the Tor Browser
+## folder: malware could use that folder too.
+## No automatic remount: a remount does not reach a session with its own mount
+## namespace (pam_namespace), and any process of the user could trigger it.
+## https://www.kicksecure.com/wiki/Dev/remount-secure
 check_noexec() {
    if check_noexec_do ; then
       true "INFO: tb_home_folder '${tb_home_folder}' is not mounted with noexec."
       return 0
    fi
 
-   local MSG="<p>Failed to start ${tb_title}!<br>
+   local MSG="<p>${tb_title} cannot start, because programs are not allowed to run from <code>${tb_user_home_dirname}</code> (<code>noexec</code>).<br>
 <br>
-<code>${tb_user_home_dirname}</code> is on a <code>noexec</code> mount.
+To allow it:<br>
+1. Open System Maintenance Panel.<br>
+- Non-Qubes: Boot into the SYSMAINT session. The panel starts automatically.<br>
+- Qubes: In the Template, run: <code>sysmaint-panel</code><br>
+2. Open Mount Security Options and select a setting that does not enable <code>noexec</code> on <code>/home</code>.<br>
+Or on the command line: <code>sudo remount-secure --set-level 2</code><br>
+3. Restart.<br>
+- Non-Qubes: Reboot into the USER session.<br>
+- Qubes: Shut down the Template, then restart the App Qube.<br>
 <br>
-<br>Debugging information:
+This lowers security: malware can then also run programs from the home folder.<br>
 <br>
-<br>tb_user_home_dirname: <code>${tb_user_home_dirname}</code>
-<br>tb_home_folder_mount: <code>${tb_home_folder_mount}</code>
-</p>"
+How it works: <a href=https://www.kicksecure.com/wiki/Noexec>https://www.kicksecure.com/wiki/Noexec</a><br>
+Why it is needed: <a href=https://www.whonix.org/wiki/Tor_Browser#Noexec>https://www.whonix.org/wiki/Tor_Browser#Noexec</a></p>"
    "${output}" "${output_opts[@]}" --messagex --typex "error" --titlex "${TITLE}" --message "${MSG}" --done
    "${output}" "${output_opts[@]}" --messagecli --typecli "error" --titlecli "${TITLE}" --message "${MSG}" --done
    exit 5
@@ -858,7 +872,7 @@ tb_sysmaint_check(){
 Recommendation: boot into USER session instead.<br>
 <br>
 See also:<br>
-https://www.whonix.org/wiki/Tor_Browser/Advanced_Users#sysmaint</p>"
+https://www.kicksecure.com/wiki/Sysmaint</p>"
 
       "${output}" "${output_opts[@]}" --messagex --titlex "${TITLE}" --typex "error" --message "${MSG}" --done
       "${output}" "${output_opts[@]}" --messagecli --titlecli "${TITLE}" --typecli "error" --message "${MSG}" --done
