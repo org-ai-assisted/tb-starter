@@ -349,6 +349,7 @@ check_noexec_do() {
    ## example tb_home_folder:
    ## /home/user/.tb
    local probe_path
+   tb_home_folder_mount=""
    if [[ "${tb_home_folder}" != /* ]]; then
       true "INFO: noexec detected: assuming yes (tb_home_folder not absolute)"
       return 1
@@ -382,7 +383,20 @@ check_noexec() {
       return 0
    fi
 
-   local MSG="<p>${tb_title} cannot start, because programs are not allowed to run from <code>${tb_user_home_dirname}</code> (<code>noexec</code>).<br>
+   local MSG
+   if [[ ",${tb_home_folder_mount}," != *",noexec,"* ]]; then
+      ## Unknown. Do not suggest lowering security, which might not help.
+      MSG="<p>${tb_title} cannot start, because it could not be determined if programs are allowed to run from the home folder.<br>
+<br>
+Reading the mount options of folder <code>$(sanitize-string -- nolimit "${tb_home_folder}")</code> failed.<br>
+<br>
+See also: <a href=https://www.whonix.org/wiki/Tor_Browser#Noexec>https://www.whonix.org/wiki/Tor_Browser#Noexec</a></p>"
+      "${output}" "${output_opts[@]}" --messagex --typex "error" --titlex "${TITLE}" --message "${MSG}" --done
+      "${output}" "${output_opts[@]}" --messagecli --typecli "error" --titlecli "${TITLE}" --message "${MSG}" --done
+      exit 5
+   fi
+
+   MSG="<p>${tb_title} cannot start, because programs are not allowed to run from <code>${tb_user_home_dirname}</code> (<code>noexec</code>).<br>
 <br>
 To allow it:<br>
 1. Open System Maintenance Panel.<br>
