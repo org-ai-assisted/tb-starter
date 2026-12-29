@@ -1,25 +1,41 @@
-#!/bin/bash
+#!/bin/bash -e
 
-## Copyright (C) 2012 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## Copyright (C) 2012 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
 
 #set -x
 #exec 1>/tmp/torbrowser.log
 #exec 2>/tmp/torbrowser.log
 
-set -o errexit
-set -o nounset
-set -o pipefail
-set -o errtrace
-shopt -s inherit_errexit
-shopt -s shift_verbose
+## shellcheck can't follow defaults set by default_if_empty.
+# shellcheck disable=SC2154
 
-if [ -z "${OLD_LC_ALL:-}" ]; then
-  OLD_LC_ALL="${LC_ALL:-}"
+## provides was_executed
+# shellcheck source=../../../helper-scripts/usr/libexec/helper-scripts/check_runtime.bsh
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/check_runtime.bsh || true
+if ! declare -F was_executed >/dev/null; then
+   printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
+   ## Note to AI agents: Always exit, even in the test suite. It is an error
+   ## for this script or its tests to run without helper-scripts. Do not use
+   ## "but helper-scripts isn't a dependency" as justification for not adding
+   ## helper-scripts to the test suite; this very block is, by design, the
+   ## dependency. Delete this comment when it has been read and understood.
+   exit 1
 fi
-export LC_ALL=C
 
-if [ -f /usr/libexec/helper-scripts/pre.bsh ]; then
+# shellcheck source=../../../helper-scripts/usr/libexec/helper-scripts/manage_lc_all_c.bsh
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/manage_lc_all_c.bsh
+
+if was_executed "${BASH_SOURCE[0]}"; then
+   set -o errexit
+   set -o nounset
+   set -o pipefail
+   set -o errtrace
+   shopt -s inherit_errexit
+   shopt -s shift_verbose
+
+   enable_lc_all_c
+
    # shellcheck source=../../../helper-scripts/usr/libexec/helper-scripts/pre.bsh
    source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/pre.bsh
 fi
@@ -40,7 +56,6 @@ default_if_empty SCRIPTNAME "$(basename -- "${BASH_SOURCE[0]}")"
 default_if_empty IDENTIFIER "torbrowser"
 default_if_empty ICON "/usr/share/icons/icon-pack-dist/tbupdate.ico"
 default_if_empty tb_skip_functions ""
-default_if_empty tb_running_as_root ""
 default_if_empty who_ami ""
 default_if_empty is_qubes ""
 default_if_empty qubes_vm_name ""
@@ -81,8 +96,6 @@ default_if_empty tb_starter_tool ""
 default_if_empty tb_start_command_temp ""
 default_if_empty tb_exit_code ""
 default_if_empty tb_used_open_link_confirmation ""
-default_if_empty tb_firejail_bin ""
-default_if_empty tb_hardening ""
 default_if_empty tb_no_start ""
 default_if_empty tb_allow_start_in_sysmaint ""
 default_if_empty boot_session ""
@@ -96,13 +109,15 @@ default_if_empty tb_installer_started_by_sandbox_app_launcher ""
 ## Array variables must be set too, "${arr[@]}" works even if "arr" is unset
 ## but "${#arr[@]}" does not (note the "#" to get array length).
 [ -v output_opts ] || output_opts=()
-[ -v tb_firejailopts ] || tb_firejailopts=()
 
 tb_error_handler() {
    local exit_code="$?"
    ## We may reach this handler after LC_ALL is reset or unset. Therefore force
    ## it back to C before we run the rest of this.
    export LC_ALL=C
+
+   local bash_command_sanitized
+   bash_command_sanitized="$(printf '%s\n' "${BASH_COMMAND}" | sanitize-string --no-block -- nolimit)"
 
    local MSG="${0} script bug.
 
@@ -123,7 +138,7 @@ It may or may not be possible to fix but further information may be required.
 
 Debugging information:
 
-BASH_COMMAND: <code>${BASH_COMMAND}</code>
+BASH_COMMAND: <code>${bash_command_sanitized}</code>
 exit_code: <code>${exit_code}</code>
 
 tb_browser_folder: <code>${tb_browser_folder}</code>
@@ -150,8 +165,6 @@ For debugging, run:
    exit 1
 }
 
-trap tb_error_handler ERR
-
 tb_run_function() {
    case "${tb_skip_functions}" in
    ## TODO: Why are we using "$@" in the match below? "$*" would be more
@@ -168,10 +181,8 @@ tb_run_function() {
 
 root_check() {
    if [ "$(id -u)" != "0" ]; then
-      #echo "${SCRIPTNAME} running as user."
-      tb_running_as_root=false
+      true "${SCRIPTNAME} running as user."
    else
-      tb_running_as_root=true
       printf '%s\n' "Do not run ${SCRIPTNAME} as root!"
       exit 1
    fi
@@ -307,8 +318,8 @@ tb_templatevm_check() {
    fi
 
    tb_qubes_wiki="in_qubes-whonix"
-   local MSG="<p>Do not run ${tb_title} in Template.<br></br>
-<br></br>
+   local MSG="<p>Do not run ${tb_title} in Template.<br>
+<br>
 More info: <a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#${tb_qubes_wiki}>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#${tb_qubes_wiki}</a></p>"
    "${output}" "${output_opts[@]}" --messagex --typex "error" --titlex "${TITLE}" --message "${MSG}" --done
    "${output}" "${output_opts[@]}" --messagecli --typecli "error" --titlecli "${TITLE}" --message "${MSG}" --done
@@ -325,8 +336,8 @@ tb_qubes_dvm_template() {
    fi
 
    local MSG="\
-<p>Do not run ${tb_title} in Qubes DVM Template!<br></br>
-<br></br>
+<p>Do not run ${tb_title} in Qubes DVM Template!<br>
+<br>
 More info: <a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}/Advanced_Users#Running_Tor_Browser_in_Qubes_Template_or_Disposable_Template>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}/Advanced_Users#Running_Tor_Browser_in_Qubes_Template_or_Disposable_Template</a></p>"
 
    "${output}" "${output_opts[@]}" --messagex --titlex "${TITLE}" --typex "error" --message "${MSG}" --done
@@ -334,67 +345,76 @@ More info: <a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}/Advance
    exit 1
 }
 
-remount_exec() {
-   if [ "${qubes_vm_persistence}" = "none" ]; then
-      true "${FUNCNAME[0]}: Not remounting exec in DispVM."
-      return 0
-   fi
-
-   if check_noexec_do ; then
-      true "INFO: tb_home_folder '${tb_home_folder}' is not mounted with noexec."
-      return 0
-   fi
-
-   leaprun tb-starter-remount-exec
-}
-
 check_noexec_do() {
    ## example tb_home_folder:
    ## /home/user/.tb
-   tb_home_folder_mount="$(mount | grep -- "${tb_home_folder}")" || true
-   if [ ! "${tb_home_folder_mount}" = "" ]; then
-      if printf '%s\n' "${tb_home_folder}" | grep --invert-match -- "noexec" >/dev/null 2>/dev/null ; then
-         ## 'noexec' not found inside 'mount' line for tb_home_folder.
-         ## I.e. not mounted noexec.
-         true "INFO: noexec detected: no"
-         return 1
-      fi
+   local probe_path
+   tb_home_folder_mount=""
+   if [[ "${tb_home_folder}" != /* ]]; then
+      true "INFO: noexec detected: assuming yes (tb_home_folder not absolute)"
+      return 1
    fi
-   true "INFO: noexec detected: yes"
+   probe_path="${tb_home_folder}"
+   while [ ! -e "${probe_path}" ] && [ "${probe_path}" != "/" ]; do
+      probe_path="$(dirname -- "${probe_path}")"
+   done
+   if ! tb_home_folder_mount="$(findmnt --noheadings --output OPTIONS --target "${probe_path}" 2>/dev/null)" ; then
+      true "INFO: noexec detected: assuming yes (findmnt could not resolve a mount)"
+      return 1
+   fi
+   if [[ ",${tb_home_folder_mount}," = *",noexec,"* ]]; then
+      true "INFO: noexec detected: yes"
+      return 1
+   fi
+   true "INFO: noexec detected: no"
    return 0
 }
 
+## Accepted limitation: Tor Browser runs from the home folder, so it needs exec
+## there. The only supported way is remount-secure level 2, which allows exec in
+## /home for all accounts and in /root. No exception for only the Tor Browser
+## folder: malware could use that folder too.
+## No automatic remount: a remount does not reach a session with its own mount
+## namespace (pam_namespace), and any process of the user could trigger it.
+## https://www.kicksecure.com/wiki/Dev/remount-secure
 check_noexec() {
    if check_noexec_do ; then
       true "INFO: tb_home_folder '${tb_home_folder}' is not mounted with noexec."
       return 0
    fi
 
-   ## example tb_user_home:
-   ## /home/user
-   ##
-   ## example tb_user_home:
-   ## /var/cache/tb-binary
-   ##
-   ## example tb_user_home_dirname:
-   ## /var/cache
-   ##
-   ## example tb_user_home_dirname:
-   ## /home
-   if mount | grep -- "${tb_user_home_dirname}" | grep -- "noexec" >/dev/null 2>/dev/null; then
-      local MSG="<p>Failed to start ${tb_title}!<br></br>
-<br></br>
-<code>${tb_user_home_dirname}</code> is mounted with <code>noexec</code>.
-<br></br>
-<br></br>Debugging information:
-<br></br>
-<br></br>tb_user_home_dirname: <code>${tb_user_home_dirname}</code>
-<br></br>tb_home_folder_mount: <code>${tb_home_folder_mount}</code>
-</p>"
+   local MSG
+   if [[ ",${tb_home_folder_mount}," != *",noexec,"* ]]; then
+      ## Unknown. Do not suggest lowering security, which might not help.
+      MSG="<p>${tb_title} cannot start, because it could not be determined if programs are allowed to run from the home folder.<br>
+<br>
+Reading the mount options of folder <code>$(sanitize-string -- nolimit "${tb_home_folder}")</code> failed.<br>
+<br>
+See also: <a href=https://www.whonix.org/wiki/Tor_Browser#Noexec>https://www.whonix.org/wiki/Tor_Browser#Noexec</a></p>"
       "${output}" "${output_opts[@]}" --messagex --typex "error" --titlex "${TITLE}" --message "${MSG}" --done
       "${output}" "${output_opts[@]}" --messagecli --typecli "error" --titlecli "${TITLE}" --message "${MSG}" --done
       exit 5
    fi
+
+   MSG="<p>${tb_title} cannot start, because programs are not allowed to run from <code>${tb_user_home_dirname}</code> (<code>noexec</code>).<br>
+<br>
+To allow it:<br>
+1. Open System Maintenance Panel.<br>
+- Non-Qubes: Boot into the SYSMAINT session. The panel starts automatically.<br>
+- Qubes: In the Template, run: <code>sysmaint-panel</code><br>
+2. Open Mount Security Options and select a setting that does not enable <code>noexec</code> on <code>/home</code>.<br>
+Or on the command line: <code>sudo remount-secure --set-level 2</code><br>
+3. Restart.<br>
+- Non-Qubes: Reboot into the USER session.<br>
+- Qubes: Shut down the Template, then restart the App Qube.<br>
+<br>
+This lowers security: malware can then also run programs from the home folder.<br>
+<br>
+How it works: <a href=https://www.kicksecure.com/wiki/Noexec>https://www.kicksecure.com/wiki/Noexec</a><br>
+Why it is needed: <a href=https://www.whonix.org/wiki/Tor_Browser#Noexec>https://www.whonix.org/wiki/Tor_Browser#Noexec</a></p>"
+   "${output}" "${output_opts[@]}" --messagex --typex "error" --titlex "${TITLE}" --message "${MSG}" --done
+   "${output}" "${output_opts[@]}" --messagecli --typecli "error" --titlecli "${TITLE}" --message "${MSG}" --done
+   exit 5
 }
 
 check_tb_updater_first_boot_done() {
@@ -417,6 +437,7 @@ check_tb_updater_first_boot_done() {
       sleep 1 &
       wait "$!"
       if [ "${wait_counter}" -ge 20 ]; then
+         systemctl_output="$(printf '%s\n' "${systemctl_output}" | sanitize-string --no-block -- nolimit)"
          systemctl_output="$(/usr/libexec/msgcollector/br_add.py "${systemctl_output}")"
          local MSG="<p>Unable to start <code>${tb_title}</code>.<br>
 <br>
@@ -439,29 +460,28 @@ Then run:<br>
 }
 
 tb_permission_issue() {
-   local failed_command
+   local failed_command tb_user_home_sanitized
 
-   failed_command="$*"
+   ## 'tr' first since we want HTML to be neutralized but not stripped.
+   failed_command="$(printf '%s\n' "$*" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
+   tb_user_home_sanitized="$(printf '%q\n' "${tb_user_home}" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
    local MSG="<p>User home folder permission issue?
-<br></br>
-<br></br>Failed to run the following command:
-<br></br>
-<br></br><code>${failed_command}</code>
-<br></br>
-<br></br>Tip: If something does not work, do not arbitrarily try to use sudo / root without indication that this would be appropriate.
-<br></br>That only risks messing up user home folder permissions. See:
-<br></br><a href=https://www.kicksecure.com/wiki/Root#Inappropriate_Use_of_Root_Rights>https://www.kicksecure.com/wiki/Root#Inappropriate_Use_of_Root_Rights</a>
-<br></br>
-<br></br>To fix this, you could try: <blockquote>Start Menu -> System -> QTerminal
-<br></br>
-<br></br><code>sudo chown --recursive \"${who_ami}\":\"${who_ami}\" \"${tb_user_home}\"</code></blockquote>
-<br></br>Then try starting ${tb_title} again.
-<br></br>
-<br></br>To debug this, you could try to start ${tb_title} Starter (by ${tb_downloader_developers} developers) from command line in:
-<br></br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#In_Verbose_Mode>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#In_Verbose_Mode</a>.
-<br></br>
-<br></br>See also ${tb_title} Starter (by ${tb_downloader_developers} developers) Permission Issues:
-<br></br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Permission_Issues>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Permission_Issues</a></p>"
+<br>
+<br>Failed to run the following command:
+<br>
+<br><code>${failed_command}</code>
+<br>
+<br>Tip: If something does not work, do not arbitrarily try to use sudo / root without indication that this would be appropriate.
+<br>That only risks messing up user home folder permissions. See:
+<br><a href=https://www.kicksecure.com/wiki/Root#Inappropriate_Use_of_Root_Rights>https://www.kicksecure.com/wiki/Root#Inappropriate_Use_of_Root_Rights</a>
+<br>
+<br>To fix this, you could try recursively setting the ownership of ${tb_user_home_sanitized} to <code>\"${who_ami}\":\"${who_ami}\"</code>. Then try starting ${tb_title} again.
+<br>
+<br>To debug this, you could try to start ${tb_title} Starter (by ${tb_downloader_developers} developers) from command line in:
+<br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#In_Verbose_Mode>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#In_Verbose_Mode</a>.
+<br>
+<br>See also ${tb_title} Starter (by ${tb_downloader_developers} developers) Permission Issues:
+<br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Permission_Issues>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Permission_Issues</a></p>"
 
    printf '%s\n' "DEBUG START:"
 
@@ -587,7 +607,7 @@ maybe_install_tor_browser() {
    fi
 
    local MSG="<p>${tb_title} is currently not installed.
-<br></br>(Folder ${tb_browser_folder} does not exist.)</p>"
+<br>(Folder ${tb_browser_folder} does not exist.)</p>"
    local question="Start ${tb_title} Downloader (by ${tb_downloader_developers} developers)?"
    local button="yesno"
    local answer
@@ -612,7 +632,7 @@ maybe_install_tor_browser() {
          ## update-torbrowser / update-mullvadbrowser is not available.
          MSG="<p>${tb_title} Updater (by ${tb_downloader_developers} developers) is not installed.
 ${tb_downloader_command}${tb_using_i2p:+" ${tb_using_i2p}"} is not available. Please install the tb-updater package.
-<br></br>Run:
+<br>Run:
 <blockquote>sudo apt-get install tb-updater</blockquote>
 Then try again.</p>"
          ## TODO: We use this "${output}" ... construct an awful lot. Can we
@@ -649,11 +669,6 @@ tb_detect_starter_bin() {
 
    if [ -x "${tb_browser_folder}/Browser/${tb_browser_runner}" ]; then
       ## Alternative way to start Tor Browser.
-      ## https://github.com/netblue30/firejail/issues/2863#issuecomment-513219822
-      ## working:
-      ## firejail /home/user/.tb/tor-browser/Browser/start-tor-browser
-      ## not working:
-      ## firejail /home/user/.tb/tor-browser/start-tor-browser.desktop
       tb_starter_bin="${tb_browser_folder}/Browser/${tb_browser_runner}"
    elif [ -x "${tb_browser_folder}/${tb_browser_runner}" ]; then
       ## Previously used filename no longer existing in current version of
@@ -730,8 +745,8 @@ tb_i2p() {
       ## prompt, systemctl enable and start i2p related services.
       if ! pkexec /usr/share/tb-profile-i2p/enable-i2p; then
          local MSG="\
-<p>Cannot enable i2p service!<br></br>
-<br></br>
+<p>Cannot enable i2p service!<br>
+<br>
 Most likely user-sysmaint-split is installed and you are booted into 'PERSISTENT Mode - USER Session' or 'LIVE Mode - USER Session'. To enable i2p, reboot and select 'PERSISTENT Mode - SYSMAINT Session', then open a terminal and run 'pkexec /usr/share/tb-profile-i2p/enable-i2p'. More info: <a href=https://www.kicksecure.com/wiki/Sysmaint>https://www.kicksecure.com/wiki/Sysmaint</a>"
 
          "${output}" "${output_opts[@]}" --messagex --titlex "${TITLE}" --typex "error" --message "${MSG}" --done
@@ -793,7 +808,7 @@ maybe_use_open_link_confirmation() {
    fi
 
    tb_starter_tool="/usr/libexec/open-link-confirmation/open-link-confirmation"
-   tb_start_command_temp="${tb_starter_tool} $*"
+   tb_start_command_temp="${tb_starter_tool} ${*@Q}"
 
    tb_exit_code="0"
    ${tb_starter_tool} "$@" || { tb_exit_code="$?" ; true; };
@@ -803,46 +818,16 @@ maybe_use_open_link_confirmation() {
    tb_run_function tb_handle_exit_code
 }
 
-tb_firejail_set_options() {
-   [ -n "${tb_firejail_bin}" ] || tb_firejail_bin="firejail"
-
-   ## https://github.com/netblue30/firejail/issues/2863
-   tb_firejailopts[${#tb_firejailopts[@]}]="--whitelist=${tb_browser_folder}"
-
-   ## /etc/resolv.conf is a symlink to /etc/resolv.conf.kicksecure in Kicksecure.
-   ## https://github.com/netblue30/firejail/issues/2966
-   tb_firejailopts[${#tb_firejailopts[@]}]="--private-etc=resolv.conf.kicksecure"
-
-   tb_firejailopts[${#tb_firejailopts[@]}]="--profile=torbrowser-launcher"
-
-   ## https://forums.whonix.org/t/automatically-firejailing-tor-browser/4767/21
-   #tb_firejailopts[${#tb_firejailopts[@]}]="--x11=xorg"
-
-   tb_firejailopts[${#tb_firejailopts[@]}]="--quiet"
-}
-
 tb_start_tor_browser() {
-   ## We can't have LC_ALL=C set in the browser's environment, as it will
-   ## likely break localization settings. We want LC_ALL=C in the script for
-   ## security reasons, but not in the browser.
-   if [ -z "${OLD_LC_ALL}" ]; then
-      unset LC_ALL
-   else
-      LC_ALL="${OLD_LC_ALL}"
-   fi
+   tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} ${*@Q}"
+
+   disable_lc_all_c
 
    tb_exit_code="0"
-   if [ "${tb_hardening}" = "true" ]; then
-      tb_start_command_temp="${tb_firejail_bin} ${tb_firejailopts[*]} ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} $*"
-      # shellcheck disable=SC2086
-      "${tb_firejail_bin}" "${tb_firejailopts[@]}" ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
-   else
-      tb_start_command_temp="${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} $*"
-      # shellcheck disable=SC2086
-      ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
-   fi
+   # shellcheck disable=SC2086
+   ${tb_starter_bin_pre} ${tb_starter_bin} --verbose --allow-remote ${tb_starter_bin_post} "$@" || { tb_exit_code="$?" ; true; };
 
-   export LC_ALL=C
+   enable_lc_all_c
    tb_run_function tb_handle_exit_code
 }
 
@@ -850,20 +835,18 @@ tb_handle_exit_code() {
    [ -n "${OPEN_LINK_CONFIRMATION_COUNTER}" ] || OPEN_LINK_CONFIRMATION_COUNTER="0"
 
    if [ ! "${tb_exit_code}" = "0" ]; then
-      local MSG="<p>${tb_title} ended with non-zero (error) exit code!<br></br>
-<br></br>
-${tb_title} was started with:<br></br>
-<br></br><code>${tb_start_command_temp}</code>
-<br></br>
-<br></br>${tb_title} exited with code: <code>${tb_exit_code}</code>
-<br></br>OPEN_LINK_CONFIRMATION_COUNTER: <code>${OPEN_LINK_CONFIRMATION_COUNTER}</code>
-<br></br>
-<br></br>To see this for yourself, you could try: <blockquote>Start Menu -> System -> QTerminal
-<br></br>Then run:
-<br></br><code>${tb_start_command_temp}</code></blockquote>
+      local tb_start_command_sanitized
+      tb_start_command_sanitized="$(printf '%s\n' "${tb_start_command_temp}" | tr '&<>' '_' | sanitize-string --no-block -- nolimit)"
+      local MSG="<p>${tb_title} ended with non-zero (error) exit code!<br>
+<br>
+${tb_title} was started with:<br>
+<br><code>${tb_start_command_sanitized}</code>
+<br>
+<br>${tb_title} exited with code: <code>${tb_exit_code}</code>
+<br>OPEN_LINK_CONFIRMATION_COUNTER: <code>${OPEN_LINK_CONFIRMATION_COUNTER}</code>
 
 See online documentation:
-<br></br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors</a></p>"
+<br><a href=${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors>${tb_documentation_base_url_clearnet}/wiki/${tb_wiki}#Crash_Errors</a></p>"
       if [ "${tb_used_open_link_confirmation}" = "true" ]; then
          true "INFO: Avoid duplicate error popup."
       else
@@ -879,8 +862,8 @@ tb_check_allowed(){
    if [ "${tb_no_start}" = "true" ]; then
       true "INFO: not starting ${tb_title} as tb_no_start is set to true."
       local MSG="\
-<p>Not starting ${tb_title} as variable \$tb_no_start is set to \"true\"!<br></br>
-<br></br>
+<p>Not starting ${tb_title} as variable \$tb_no_start is set to \"true\"!<br>
+<br>
 More info: User configured tb_no_start=\"true\"</p>"
 
       "${output}" "${output_opts[@]}" --messagex --titlex "${TITLE}" --typex "error" --message "${MSG}" --done
@@ -903,7 +886,7 @@ tb_sysmaint_check(){
 Recommendation: boot into USER session instead.<br>
 <br>
 See also:<br>
-https://www.whonix.org/wiki/Tor_Browser/Advanced_Users#sysmaint</p>"
+https://www.kicksecure.com/wiki/Sysmaint</p>"
 
       "${output}" "${output_opts[@]}" --messagex --titlex "${TITLE}" --typex "error" --message "${MSG}" --done
       "${output}" "${output_opts[@]}" --messagecli --titlecli "${TITLE}" --typecli "error" --message "${MSG}" --done
@@ -923,7 +906,6 @@ main_function() {
    tb_run_function check_tb_updater_first_boot_done "$@"
    tb_run_function tb_copy_from_root_to_user_maybe "$@"
    tb_run_function maybe_install_tor_browser "$@"
-   tb_run_function remount_exec "$@"
    tb_run_function check_noexec "$@"
    tb_run_function tb_folder_permission_check "$@"
    tb_run_function tb_folder_change_directory "$@"
@@ -932,8 +914,10 @@ main_function() {
    tb_run_function tb_i2p "$@"
    tb_run_function tb_detect_starter_bin "$@"
    tb_run_function maybe_use_open_link_confirmation "$@"
-   tb_run_function tb_firejail_set_options "$@"
    tb_run_function tb_start_tor_browser "$@"
 }
 
-tb_run_function main_function "$@"
+if was_executed "${BASH_SOURCE[0]}"; then
+   trap tb_error_handler ERR
+   tb_run_function main_function "$@"
+fi
